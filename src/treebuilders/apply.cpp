@@ -431,13 +431,12 @@
                          else
                              out.func_ptr->data.c1[ocomp] *= metric[icomp][ocomp]; // To consider: multiply c1 in rescale?
                      }
-                     out.func_ptr->isreal = 1;
+                     out.defreal();
                  } else {
                      if (inp.isreal()) {
                          apply(*out.CompD[ocomp], oper, *inp.CompD[icomp], dir);
                          out.CompC[ocomp] = out.CompD[ocomp]->CopyTreeToComplex(); //Convert to complex
-                         out.func_ptr->isreal = 0;
-                         out.func_ptr->iscomplex = 1;
+                         out.defcomplex();
                      } else {
                          apply(*out.CompC[ocomp], oper, *inp.CompC[icomp], dir);
                      }
@@ -481,14 +480,12 @@
                      grad_d->func_ptr->data.c1[ocomp] = inp.func_ptr->data.c1[icomp]; // transfer the prefactor to the output tree
                      grad_d->func_ptr->Ncomp = ocomp + 1;
                      if (inp.isreal()) {
-                         grad_d->func_ptr->isreal = 1;
-                         grad_d->func_ptr->iscomplex = 0;
+                         grad_d->defreal();
                          grad_d->CompD[ocomp] = new FunctionTree<3, double>(inp.CompD[0]->getMRA());
                          apply(*(grad_d->CompD[ocomp]), oper, *inp.CompD[icomp], d);
                          if (abs(metric[icomp][ocomp] - 1.0) > MachinePrec) { grad_d->CompD[ocomp]->rescale((metric[icomp][ocomp]).real()); }
                      } else {
-                         grad_d->func_ptr->isreal = 0;
-                         grad_d->func_ptr->iscomplex = 1;
+                         grad_d->defcomplex();
                          grad_d->CompC[ocomp] = new FunctionTree<3, ComplexDouble>(inp.CompC[0]->getMRA());
                          apply(*(grad_d->CompC[ocomp]), oper, *inp.CompC[icomp], d);
                          if (abs(metric[icomp][ocomp] - 1.0) > MachinePrec) { grad_d->CompC[ocomp]->rescale(metric[icomp][ocomp]); }

@@ -93,8 +93,7 @@ template <int D> CompFunction<D>::CompFunction(int n1, int nComponents) {
     func_ptr->data.n2[0] = -1; 
     func_ptr->data.n3[0] = 0;
     func_ptr->rank = 0;
-    func_ptr->isreal = 1;
-    func_ptr->iscomplex = 0;
+    defreal();
     func_ptr->data.shared = false;
     func_ptr->data.Ncomp = nComponents;
 }
@@ -158,8 +157,7 @@ template <int D> CompFunction<D>::CompFunction(int n1, bool share, int nComponen
     func_ptr->data.n2[0] = -1;
     func_ptr->data.n3[0] = 0;
     func_ptr->rank = 0;
-    func_ptr->isreal = 1;
-    func_ptr->iscomplex = 0;
+    defreal();
     func_ptr->data.shared = share;
     func_ptr->data.Ncomp = nComponents;
     // for (int i = 0; i < 4; i++) CompD[i]->setMRA() = *defaultCompMRA<D>;
@@ -448,7 +446,7 @@ template <int D> const FunctionTree<D, ComplexDouble> &CompFunction<D>::complex(
 
 /* for backwards compatibility */
 template <int D> void CompFunction<D>::setReal(FunctionTree<D, double> *tree, int i) {
-    func_ptr->isreal = 1;
+    defreal();
     CompD[i] = tree;
     if (tree != nullptr) {
         func_ptr->Ncomp = std::max(Ncomp(), i + 1);
@@ -458,7 +456,7 @@ template <int D> void CompFunction<D>::setReal(FunctionTree<D, double> *tree, in
 }
 
 template <int D> void CompFunction<D>::setCplx(FunctionTree<D, ComplexDouble> *tree, int i) {
-    func_ptr->iscomplex = 1;
+    defcomplex();
     CompC[i] = tree;
     if (tree != nullptr) {
         func_ptr->Ncomp = std::max(Ncomp(), i + 1);
@@ -524,8 +522,7 @@ template <int D> void CompFunction<D>::add(ComplexDouble c, CompFunction<D> inp)
                         delete CompD[comp];
                         CompD[comp] = nullptr;
                     }
-                    func_ptr->iscomplex = true;
-                    func_ptr->isreal = false;
+                    defcomplex();
                 }
                 if (inp.isreal()) { //provision in case inp is real and the coefficient c is not
                     inp.CompC[i] = inp.CompD[i]->CopyTreeToComplex();
@@ -548,8 +545,7 @@ template <int D> void CompFunction<D>::upgradeToComplex(){
         delete CompD[i];
         CompD[i] = nullptr;
     }
-    func_ptr->iscomplex = 1;
-    func_ptr->isreal = 0;
+    defcomplex();
 }    
 template <int D> int CompFunction<D>::crop(double prec, bool absPrec) {
     if (prec < 0.0) return 0;
@@ -580,8 +576,7 @@ template <int D> void CompFunction<D>::rescale(ComplexDouble c) {
                     CompC[i] = CompD[i]->CopyTreeToComplex();
                     delete CompD[i];
                     CompD[i] = nullptr;
-                    func_ptr->iscomplex = true;
-                    func_ptr->isreal = false;
+                    defcomplex();
                     CompC[i]->rescale(c);
                 } else {
                     CompD[i]->rescale(c.real());
@@ -713,8 +708,7 @@ template <int D> void linear_combination(CompFunction<D> &out, const std::vector
         for (int comp = 0; comp < inp[i].Ncomp(); comp++)
             if (inp[i].iscomplex() or std::abs((c[i]*inp[i].func_ptr->data.c1[comp]).imag()) > MachineZero) iscomplex = true;
     if (iscomplex) {
-        out.func_ptr->data.iscomplex = 1;
-        out.func_ptr->data.isreal = 0;
+        out.defcomplex();
     }
     out.alloc(inp[0].Ncomp());
     for (int comp = 0; comp < inp[0].Ncomp(); comp++) {
@@ -748,7 +742,6 @@ template <int D> void linear_combination(CompFunction<D> &out, const std::vector
                         inp[i].CompD[kcomp] = nullptr; 
                     }
                     inp[i].defcomplex();
-                    inp[i].func_ptr->isreal = 0;
                 }
                 if (std::norm(c[i]*inp[i].func_ptr->data.c1[comp]) < thrs) continue;
                 if (inp[i].getNNodes() == 0 or inp[i].CompC[comp]->getSquareNorm() < thrs) continue;
@@ -805,11 +798,9 @@ template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra,  
     //define rho_tmp as same number field as input for allocation
     if (bra.isreal() and ket.isreal()) {
         rho_tmp.defreal();
-        rho_tmp.func_ptr->data.iscomplex = 0;
     }
     if (bra.iscomplex() or ket.iscomplex()) {
         rho_tmp.defcomplex();
-        rho_tmp.func_ptr->data.isreal = 0;
     }
     if (rho_tmp.isreal() and rho_tmp.iscomplex()) MSG_ABORT("INPUT IS BOTH REAL AND COMPLEX; ERROR");
     if (not (rho_tmp.isreal() or rho_tmp.iscomplex())) MSG_ABORT("INPUT IS NEITHER REAL NOR COMPLEX; ERROR");
@@ -926,20 +917,17 @@ template <int D> void multiply(double prec, CompFunction<D> &out, double coef, C
             if (inp_aisReal) {
                 //NOTE! No need to copy every component right now as we will only use the current component
                 inp_a.CompC[comp] = inp_a.CompD[comp]->CopyTreeToComplex();
-                inp_a.func_ptr->iscomplex = true; //will be reverted later
-                inp_a.func_ptr->isreal = false;
+                inp_a.defcomplex(); //will be reverted later
             }
             if (inp_bisReal) {
                 inp_b.CompC[comp] = inp_b.CompD[comp]->CopyTreeToComplex();
-                inp_b.func_ptr->iscomplex = true; //will be reverted later
-                inp_b.func_ptr->isreal = false;
+                inp_b.defcomplex(); //will be reverted later
             }
             ComplexDouble coef = 1.0;
             if (need_to_multiply) {
                 if (prec < 0.0) {
                     // Union grid
-                    out.func_ptr->iscomplex = 1;
-                    out.func_ptr->isreal = 0;
+                    out.defcomplex();
                     build_grid(*out.CompC[comp], *inp_a.CompC[comp]);
                     build_grid(*out.CompC[comp], *inp_b.CompC[comp]);
                     mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *inp_b.CompC[comp], 0, false, false, conjugate);
@@ -948,17 +936,14 @@ template <int D> void multiply(double prec, CompFunction<D> &out, double coef, C
                     if (out.CompD[comp] != nullptr) { // NB: func_ptr has alreadybeen overwritten!
                         if (out.CompD[comp]->getNNodes() > 0) {
                             out.CompC[comp] = out.CompD[comp]->CopyTreeToComplex();
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                             delete out.CompD[comp];
                             out.CompD[comp] = nullptr;
                         } else {
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                         }
                     } else {
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                     }
                     mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *inp_b.CompC[comp], maxIter, absPrec, useMaxNorms, conjugate);
                 }
@@ -971,16 +956,14 @@ template <int D> void multiply(double prec, CompFunction<D> &out, double coef, C
             delete inp_a.CompC[comp];
             inp_a.CompC[comp] = nullptr;
         }
-        inp_a.func_ptr->iscomplex = false;
-        inp_a.func_ptr->isreal = true;
+        inp_a.defreal();
     }
     if (inp_bisReal) {
         for (int comp = 0; comp < inp_a.Ncomp(); comp++) {
             delete inp_b.CompC[comp];
             inp_b.CompC[comp] = nullptr;
         }
-        inp_b.func_ptr->iscomplex = false;
-        inp_b.func_ptr->isreal = true;
+        inp_b.defreal();
     }
     mpi::share_function(out, 0, 9911, mpi::comm_share);
 }
@@ -1023,8 +1006,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> &inp_a, Rep
  */
 template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, double> &inp_a, RepresentableFunction<D, double> &f, double prec, int nrefine, bool conjugate) {
     CompFunction<D> func_a;
-    func_a.func_ptr->isreal = 1;
-    func_a.func_ptr->iscomplex = 0;
+    func_a.defreal();
     // func_a.alloc(1);
     func_a.CompD[0] = &inp_a;
     multiply(out, func_a, f, prec, nrefine, conjugate);
@@ -1032,8 +1014,7 @@ template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, double> &in
 }
 template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, ComplexDouble> &inp_a, RepresentableFunction<D, ComplexDouble> &f, double prec, int nrefine, bool conjugate) {
     CompFunction<D> func_a(1);
-    func_a.func_ptr->isreal = 0;
-    func_a.func_ptr->iscomplex = 1;
+    func_a.defcomplex();
     func_a.CompC[0] = &inp_a;
     multiply(out, func_a, f, prec, nrefine, conjugate);
     func_a.CompC[0] = nullptr;
@@ -1089,8 +1070,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
             if (need_to_multiply) {
                 if (prec < 0.0) {
                     // Union grid 
-                    out.func_ptr->iscomplex = 1;
-                    out.func_ptr->isreal = 0;
+                    out.defcomplex();
                     delete out.CompD[comp];
                     // out.CompD[comp] = nullptr; //this should be added eventually but it makes the mrchem behave weirdly even if it never gets called
                     delete out.CompC[comp]; 
@@ -1103,17 +1083,14 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
                     if (out.CompD[comp] != nullptr) { // NB: func_ptr has alreadybeen overwritten!
                         if (out.CompD[comp]->getNNodes() > 0) {
                             out.CompC[comp] = out.CompD[comp]->CopyTreeToComplex();
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                             delete out.CompD[comp];
                             out.CompD[comp] = nullptr;
                         } else {
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                         }
                     } else {
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                     }
                     mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *pointer_to_inp_b_comp, -1, absPrec, useMaxNorms, conjugate);
                 }
@@ -1159,15 +1136,13 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
         bool inp_aisReal = inp_a.isreal(); //book keeping to restore inp_a's properties at the end of the iteration
         if (inp_aisReal) {
             inp_a.CompC[comp] = inp_a.CompD[comp]->CopyTreeToComplex();
-            inp_a.func_ptr->iscomplex = true;
-            inp_a.func_ptr->isreal = false;
+            inp_a.defcomplex();
         }
         ComplexDouble coef = 1.0;
         if (need_to_multiply) {
             if (prec < 0.0) {
                 // Union grid
-                out.func_ptr->iscomplex = 1;
-                out.func_ptr->isreal = 0;
+                out.defcomplex();
                 delete out.CompD[comp];
                 // out.CompD[comp] = nullptr; //this should be added eventually but it makes the mrchem behave weirdly even if it never gets called
                 delete out.CompC[comp];  
@@ -1180,18 +1155,15 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
                 if (out.CompD[comp] != nullptr) { // NB: func_ptr has alreadybeen overwritten!
                     if (out.CompD[comp]->getNNodes() > 0) {
                         out.CompC[comp] = out.CompD[comp]->CopyTreeToComplex();
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                         delete out.CompD[comp];
                         out.CompD[comp] = nullptr;
                     } else {
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                         // out.alloc(inp_a.Ncomp());
                     }
                 } else {
-                    out.func_ptr->iscomplex = 1;
-                    out.func_ptr->isreal = 0;
+                    out.defcomplex();
                 }
                 mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], inp_b, -1, absPrec, useMaxNorms, conjugate);
             }
@@ -1200,8 +1172,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
         if (inp_aisReal) {
             delete inp_a.CompC[comp];
             inp_a.CompC[comp] = nullptr;
-            inp_a.func_ptr->iscomplex = false;
-            inp_a.func_ptr->isreal = true;
+            inp_a.defreal();
         }
         // }
     }
@@ -1274,8 +1245,7 @@ template <int D> double node_norm_dot(CompFunction<D> bra, CompFunction<D> ket) 
 void project(CompFunction<3> &out, std::function<double(const Coord<3> &r)> f, double prec, int comp) {
     //mpi shenanigans
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 1;
-    out.func_ptr->iscomplex = 0;
+    out.defreal();
     // allocating a component if compFunction is empty
     if (out.Ncomp() < 1) out.alloc(1);
     // This variable ensures that scalar function do not allocate additional components
@@ -1302,8 +1272,7 @@ void project(CompFunction<3> &out, std::function<double(const Coord<3> &r)> f, d
 
 void project_real(CompFunction<3> &out, std::function<double(const Coord<3> &r)> f, double prec) {
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 1;
-    out.func_ptr->iscomplex = 0;
+    out.defreal();
     if (out.Ncomp() < 1) out.alloc(1);
     for (int comp=0; comp < out.Ncomp(); comp++) if(out.CompD[comp]==nullptr) out.alloc_comp(comp, true);
     if (need_to_project) mrcpp::project<3>(prec, *out.CompD[0], f);
@@ -1319,8 +1288,7 @@ void project_real(CompFunction<3> &out, std::function<double(const Coord<3> &r)>
 */
 void project(CompFunction<3> &out, std::function<ComplexDouble(const Coord<3> &r)> f, double prec, int comp) {
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 0;
-    out.func_ptr->iscomplex = 1;
+    out.defcomplex();
 
     if (out.Ncomp() < 1) out.alloc(1); // probably should just return an error 
     // This variable ensures that scalar function do not allocate additional components and initialise them to zero
@@ -1346,8 +1314,7 @@ void project(CompFunction<3> &out, std::function<ComplexDouble(const Coord<3> &r
 
 void project_cplx(CompFunction<3> &out, std::function<ComplexDouble(const Coord<3> &r)> f, double prec) {
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 0;
-    out.func_ptr->iscomplex = 1;
+    out.defcomplex();
     if (out.Ncomp() < 1) out.alloc(1);
     for (int comp=0; comp < out.Ncomp(); comp++) if(out.CompC[comp]==nullptr) out.alloc_comp(comp, true);
     if (need_to_project) mrcpp::project<3>(prec, *out.CompC[0], f);
@@ -1516,8 +1483,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
                 Phi[i].CompD[j] = nullptr;
             }
         }
-        Phi[i].func_ptr->isreal = 0;
-        Phi[i].func_ptr->iscomplex = 1;
+        Phi[i].defcomplex();
     }
     int M = Psi.size();
     for (int i = 0; i < M; i++) {
@@ -1528,8 +1494,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
                 Psi[i].CompD[j] = nullptr;
             }
         }
-        Psi[i].func_ptr->isreal = 0;
-        Psi[i].func_ptr->iscomplex = 1;
+        Psi[i].defcomplex();
     }
 
     for (int i = 0; i < N; i++) {
@@ -1570,8 +1535,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
 
         for (int i = 0; i < M; i++) {
             if (!mpi::my_func(i)) continue;
-            Psi[i].func_ptr->data.isreal = 0;
-            Psi[i].func_ptr->data.iscomplex = 1;
+            Psi[i].defcomplex();
         }
 
         // 3) In the serial case we store the coeff pointers in coeffVec. In the mpi case the coeff are stored in the bank
@@ -1920,8 +1884,7 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
         DoubleMatrix descW = descendant_wnorms<double>(Phi, q, refTree, indexVec_ref, max_n);
         for (int i = 0; i < M; i++) {
             if (!mrcpp::mpi::my_func(i)) continue;
-            Psi[i].func_ptr->data.isreal = 1;
-            Psi[i].func_ptr->data.iscomplex = 0;
+            Psi[i].defreal();
         }
         // 3) In the serial case we store the coeff pointers in coeffVec. In the mpi case the coeff are stored in the bank
 
@@ -2682,7 +2645,6 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &BraKet) {
                 BraKet[k].CompD[comp] = nullptr;
             }
             BraKet[k].defcomplex();
-            BraKet[k].func_ptr->data.isreal = false;
         }
     }
     // DoubleMatrix Sreal = Stot.real();
@@ -3044,8 +3006,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
                     delete Bra[i].CompD[comp];
                     Bra[i].CompD[comp] = nullptr;
                 }
-                Bra[i].func_ptr->iscomplex = 1;
-                Bra[i].func_ptr->isreal = 0; //just in case, to avoid defining the function as both real and complex, even though its real components are not empty
+                Bra[i].defcomplex();
             }
         }
     }
@@ -3058,8 +3019,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
                     delete Ket[i].CompD[comp];
                     Ket[i].CompD[comp] = nullptr;
                 }
-                Ket[i].func_ptr->iscomplex = 1;
-                Ket[i].func_ptr->isreal = 0; //just in case, to avoid defining the function as both real and complex, even though its real components are not empty
+                Ket[i].defcomplex();
             }
         }
     }
