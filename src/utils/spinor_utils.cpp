@@ -99,12 +99,10 @@ namespace mrcpp {
             for (int i = 0; i < inp.Ncomp(); i = i + 2) {
                 if (inp.isreal() == 1) {
                     out.defreal(); // Safety catch for later operations on out. If the input is real, the output should also be defined as real
-                    out.func_ptr->data.iscomplex = 0;
                     inp.CompD[i]->deep_copy(out.CompD[i+1]);
                     inp.CompD[i+1]->deep_copy(out.CompD[i]);
                 } else {
                     out.defcomplex(); // Safety catch for later operations on out. If the input is complex, the output should also be defined as complex
-                    out.func_ptr->data.isreal = 0;
                     inp.CompC[i]->deep_copy(out.CompC[i+1]);
                     inp.CompC[i+1]->deep_copy(out.CompC[i]);;
                 }
@@ -118,14 +116,12 @@ namespace mrcpp {
             for (int i = 0; i < inp.Ncomp(); i = i + 2) {
                 if (inp.isreal() == 1) {
                     out.defreal(); // Safety catch for later operations on out. If the input is real, the output should also be defined as real
-                    out.func_ptr->data.iscomplex = 0;
                     inp.CompD[i]->deep_copy(out.CompD[i+1]);
                     inp.CompD[i+1]->deep_copy(out.CompD[i]);
 
 
                 } else {
                     out.defcomplex(); // Safety catch for later operations on out. If the input is complex, the output should also be defined as complex
-                    out.func_ptr->data.isreal = 0;
                     inp.CompC[i]->deep_copy(out.CompC[i+1]);
                     inp.CompC[i+1]->deep_copy(out.CompC[i]);
                 }
@@ -139,12 +135,10 @@ namespace mrcpp {
             for (int i = 0; i < inp.Ncomp(); i = i + 2) {
                 if (inp.isreal() == 1) {
                     out.defreal(); // Safety catch for later operations on out. If the input is real, the output should also be defined as real
-                    out.func_ptr->data.iscomplex = 0;
                     inp.CompD[i]->deep_copy(out.CompD[i]);
                     inp.CompD[i+1]->deep_copy(out.CompD[i+1]);
                 } else {
                     out.defcomplex(); // Safety catch for later operations on out. If the input is complex, the output should also be defined as complex
-                    out.func_ptr->data.isreal = 0;
                     inp.CompC[i]->deep_copy(out.CompC[i]);
                     inp.CompC[i+1]->deep_copy(out.CompC[i+1]);
                 }

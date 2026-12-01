@@ -32,6 +32,7 @@ using namespace Eigen;
 
 namespace mrcpp {
 
+class CompFunctionVector;
 
 // ---- Structure to hold the data of the CompFunction ----
 // This structure holds the data of the CompFunction, such as the number of components, rank, conjugate, etc.
@@ -56,7 +57,7 @@ template <int D> struct CompFunctionData {
     int n2[4]{0, 0, 0, 0};
     int n3[4]{0, 0, 0, 0};
     int n4[4]{0, 0, 0, 0};
-    // multiplicative scalar for the function. 
+    // multiplicative scalar for the function.
     ComplexDouble c1[4]{{1.0, 0.0}, {1.0, 0.0}, {1.0, 0.0}, {1.0, 0.0}};
     // data to contain occupancy numbers, for example.
     double d1[4]{0.0, 0.0, 0.0, 0.0};
@@ -69,6 +70,8 @@ template <int D> struct CompFunctionData {
     int depth{0};
     int boxes[3] = {0, 0, 0};
     int corner[3] = {0, 0, 0};
+
+    CompFunctionVector *Vec = {nullptr};
 
     // used internally
     int shared{0};
@@ -132,7 +135,7 @@ public:
     CompFunction(MultiResolutionAnalysis<D> &mra, int nComponents);
     CompFunction();
     CompFunction(int n1, int nComponents = 1);
-    // CompFunction(std::string spin, int nComponents = 1, std::string spin_type="Large"); 
+    // CompFunction(std::string spin, int nComponents = 1, std::string spin_type="Large");
     CompFunction(int n1, bool share, int nComponents = 1);
     CompFunction(const CompFunctionData<D> &indata, bool alloc = false);
     CompFunction(const CompFunction<D> &compfunc);
@@ -171,7 +174,7 @@ public:
      * @param positiveSide If true, integrate over the positive side (x>0 if dim=0)
      * @return Resulting integral
      */
-    ComplexDouble integrateSide(int dim, bool positiveSide) const;  //LUCA: This should rather become a utility function instead of being a member function, as it is not required for the "exsistence" of the CompFunction, but only a specific operation on it. 
+    ComplexDouble integrateSide(int dim, bool positiveSide) const;  //LUCA: This should rather become a utility function instead of being a member function, as it is not required for the "exsistence" of the CompFunction, but only a specific operation on it.
     double norm() const;
     double getSquareNorm() const;
     void calcSquareNorm();
@@ -207,7 +210,7 @@ public:
     void dagger();
     FunctionTree<D, double> &imag(int i = 0);             // does not make sense now
     const FunctionTree<D, double> &imag(int i = 0) const; // does not make sense now
-    
+
     void upgradeToComplex();
 };
 
@@ -215,33 +218,33 @@ template <int D> void CopyToComplex(CompFunction<D> &out, const CompFunction<D> 
 template <int D> void deep_copy(CompFunction<D> *out, const CompFunction<D> &inp);
 // void CopyToComplex(CompFunction<3> &out, const CompFunction<3> &inp);
 template <int D> void deep_copy(CompFunction<D> &out, const CompFunction<D> &inp);
-template <int D> void add(CompFunction<D> &out, ComplexDouble a, 
-                          CompFunction<D> inp_a, ComplexDouble b, 
+template <int D> void add(CompFunction<D> &out, ComplexDouble a,
+                          CompFunction<D> inp_a, ComplexDouble b,
                           CompFunction<D> inp_b, double prec, bool conjugate = false);
-template <int D> void linear_combination(CompFunction<D> &out, const std::vector<ComplexDouble> &c, 
+template <int D> void linear_combination(CompFunction<D> &out, const std::vector<ComplexDouble> &c,
                                          std::vector<CompFunction<D>> &inp, double prec, bool conjugate = false);
-template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, CompFunction<D> inp_b, 
+template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, CompFunction<D> inp_b,
                                double prec, bool absPrec = false, bool useMaxNorms = false, bool conjugate = false);
-template <int D> void multiply(double prec, CompFunction<D> &out, double coef, CompFunction<D> inp_a, 
-                               CompFunction<D> inp_b, int maxIter = -1, bool absPrec = false, bool useMaxNorms = false, 
+template <int D> void multiply(double prec, CompFunction<D> &out, double coef, CompFunction<D> inp_a,
+                               CompFunction<D> inp_b, int maxIter = -1, bool absPrec = false, bool useMaxNorms = false,
                                bool conjugate = false);
 template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a,
-                               CompFunction<D> inp_b, bool absPrec = false, 
+                               CompFunction<D> inp_b, bool absPrec = false,
                                bool useMaxNorms = false, bool conjugate = false);
-template <int D> void multiply(CompFunction<D> &out, CompFunction<D> &inp_a, 
-                               RepresentableFunction<D, double> &f, double prec, 
+template <int D> void multiply(CompFunction<D> &out, CompFunction<D> &inp_a,
+                               RepresentableFunction<D, double> &f, double prec,
                                int nrefine = 0, bool conjugate = false);
-template <int D> void multiply(CompFunction<D> &out, CompFunction<D> &inp_a, 
-                               RepresentableFunction<D, ComplexDouble> &f, 
+template <int D> void multiply(CompFunction<D> &out, CompFunction<D> &inp_a,
+                               RepresentableFunction<D, ComplexDouble> &f,
                                double prec, int nrefine = 0, bool conjugate = false);
-template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, double> &inp_a, 
-                               RepresentableFunction<D, double> &f, double prec, int nrefine = 0, 
+template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, double> &inp_a,
+                               RepresentableFunction<D, double> &f, double prec, int nrefine = 0,
                                bool conjugate = false);
-template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, ComplexDouble> &inp_a, 
-                               RepresentableFunction<D, ComplexDouble> &f, double prec, int nrefine = 0, 
+template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, ComplexDouble> &inp_a,
+                               RepresentableFunction<D, ComplexDouble> &f, double prec, int nrefine = 0,
                                bool conjugate = false);
-template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra, CompFunction<D> &ket, double prec, std::vector<bool> contrib = std::vector<bool>(4, true)); 
-template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &inp, double prec, std::vector<bool> contrib = std::vector<bool>(4, true)); 
+template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra, CompFunction<D> &ket, double prec, std::vector<bool> contrib = std::vector<bool>(4, true));
+template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &inp, double prec, std::vector<bool> contrib = std::vector<bool>(4, true));
 //multiplication rules for Potentials on spinors or other exclusively single component functions with CompFunctions
 template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, double> &inp_b, double prec, bool absPrec = false, bool useMaxNorms = false, bool conjugate = false);
 template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, ComplexDouble> &inp_b, double prec, bool absPrec = false, bool useMaxNorms = false, bool conjugate = false);
@@ -259,11 +262,18 @@ template <int D> void orthogonalize(double prec, CompFunction<D> &Bra, CompFunct
 // This class can be used to represent a collection of CompFunction objects, for instance the set of spinors representing the orbitals of an atom/molecule.
 class CompFunctionVector : public std::vector<CompFunction<3>> {//LUCA: Why is this only defined for D=3? It should be defined for any D.
 public:
-    CompFunctionVector(int N = 0);
+    CompFunctionVector(int N = 0, int Ncomp = 1);
     std::shared_ptr<MultiResolutionAnalysis<3>> vecMRA;
     void distribute();
-
-    // CompFunction<3> operator[](int i) const;
+    void setNcomp(int Ncomp = 1);
+    int getNcomp() const { return Ncomponents; };
+    void free(bool del = true);
+    void push_back(CompFunction<3> &compfunc) {
+        compfunc.func_ptr->data.Vec = this;
+        std::vector<CompFunction<3>>::push_back(compfunc);
+    }
+protected:
+    int Ncomponents = 0; // shows number of components for all elements of the vector
 };
 
 // void project(CompFunctionVector &out, std::function<double(const Coord<3> &r)> f, int index, double prec);

@@ -89,12 +89,11 @@ template <int D> CompFunction<D>::CompFunction(int n1, int nComponents) {
     CompC = func_ptr->cplx;
     for (int i = 0; i < 4; i++) CompD[i] = nullptr;
     for (int i = 0; i < 4; i++) CompC[i] = nullptr;
-    func_ptr->data.n1[0] = n1; // for orbitals: spin 
-    func_ptr->data.n2[0] = -1; 
+    func_ptr->data.n1[0] = n1; // for orbitals: spin
+    func_ptr->data.n2[0] = -1;
     func_ptr->data.n3[0] = 0;
     func_ptr->rank = 0;
-    func_ptr->isreal = 1;
-    func_ptr->iscomplex = 0;
+    defreal();
     func_ptr->data.shared = false;
     func_ptr->data.Ncomp = nComponents;
 }
@@ -158,8 +157,7 @@ template <int D> CompFunction<D>::CompFunction(int n1, bool share, int nComponen
     func_ptr->data.n2[0] = -1;
     func_ptr->data.n3[0] = 0;
     func_ptr->rank = 0;
-    func_ptr->isreal = 1;
-    func_ptr->iscomplex = 0;
+    defreal();
     func_ptr->data.shared = share;
     func_ptr->data.Ncomp = nComponents;
     // for (int i = 0; i < 4; i++) CompD[i]->setMRA() = *defaultCompMRA<D>;
@@ -448,7 +446,7 @@ template <int D> const FunctionTree<D, ComplexDouble> &CompFunction<D>::complex(
 
 /* for backwards compatibility */
 template <int D> void CompFunction<D>::setReal(FunctionTree<D, double> *tree, int i) {
-    func_ptr->isreal = 1;
+    defreal();
     CompD[i] = tree;
     if (tree != nullptr) {
         func_ptr->Ncomp = std::max(Ncomp(), i + 1);
@@ -458,7 +456,7 @@ template <int D> void CompFunction<D>::setReal(FunctionTree<D, double> *tree, in
 }
 
 template <int D> void CompFunction<D>::setCplx(FunctionTree<D, ComplexDouble> *tree, int i) {
-    func_ptr->iscomplex = 1;
+    defcomplex();
     CompC[i] = tree;
     if (tree != nullptr) {
         func_ptr->Ncomp = std::max(Ncomp(), i + 1);
@@ -506,7 +504,7 @@ template <int D> void CompFunction<D>::add(ComplexDouble c, CompFunction<D> inp)
                     delete inp.CompC[i];
                     inp.CompC[i] = nullptr;
                 }
-            } 
+            }
         }
         //Set the norm to be what it should be, instead of the default 0
         this->calcSquareNorm();
@@ -524,8 +522,7 @@ template <int D> void CompFunction<D>::add(ComplexDouble c, CompFunction<D> inp)
                         delete CompD[comp];
                         CompD[comp] = nullptr;
                     }
-                    func_ptr->iscomplex = true;
-                    func_ptr->isreal = false;
+                    defcomplex();
                 }
                 if (inp.isreal()) { //provision in case inp is real and the coefficient c is not
                     inp.CompC[i] = inp.CompD[i]->CopyTreeToComplex();
@@ -548,9 +545,8 @@ template <int D> void CompFunction<D>::upgradeToComplex(){
         delete CompD[i];
         CompD[i] = nullptr;
     }
-    func_ptr->iscomplex = 1;
-    func_ptr->isreal = 0;
-}    
+    defcomplex();
+}
 template <int D> int CompFunction<D>::crop(double prec, bool absPrec) {
     if (prec < 0.0) return 0;
     int nChunksremoved = 0;
@@ -576,12 +572,11 @@ template <int D> void CompFunction<D>::rescale(ComplexDouble c) {
             }
         } else {
             for (int i = 0; i < Ncomp(); i++) {
-                if (abs(c.imag()) > MachineZero) { 
+                if (abs(c.imag()) > MachineZero) {
                     CompC[i] = CompD[i]->CopyTreeToComplex();
                     delete CompD[i];
                     CompD[i] = nullptr;
-                    func_ptr->iscomplex = true;
-                    func_ptr->isreal = false;
+                    defcomplex();
                     CompC[i]->rescale(c);
                 } else {
                     CompD[i]->rescale(c.real());
@@ -631,7 +626,7 @@ template <int D> void CopyToComplex(CompFunction<D> &out, const CompFunction<D> 
         } else {
             // out.CompC[i] = inp.CompC[i]->deep_copy();
             //we should uniformise the syntax of functions in this code
-            inp.CompC[i]->deep_copy(out.CompC[i]); 
+            inp.CompC[i]->deep_copy(out.CompC[i]);
         }
     }
 }
@@ -709,12 +704,12 @@ template <int D> void linear_combination(CompFunction<D> &out, const std::vector
     out.func_ptr->data = inp[0].func_ptr->data;
     out.func_ptr->data.shared = share; // we don' inherit the shareness
     bool iscomplex = false;
+    //TODO: should accept that all c1 are equal, even complex and put that c1 in the result (they may typiaclly all be equal to i).
     for (int i = 0; i < inp.size(); i++)
         for (int comp = 0; comp < inp[i].Ncomp(); comp++)
             if (inp[i].iscomplex() or std::abs((c[i]*inp[i].func_ptr->data.c1[comp]).imag()) > MachineZero) iscomplex = true;
     if (iscomplex) {
-        out.func_ptr->data.iscomplex = 1;
-        out.func_ptr->data.isreal = 0;
+        out.defcomplex();
     }
     out.alloc(inp[0].Ncomp());
     for (int comp = 0; comp < inp[0].Ncomp(); comp++) {
@@ -745,10 +740,9 @@ template <int D> void linear_combination(CompFunction<D> &out, const std::vector
                     for (int kcomp = 0; kcomp < inp[i].Ncomp(); kcomp++){
                         inp[i].CompC[kcomp] = inp[i].CompD[kcomp]->CopyTreeToComplex();
                         delete inp[i].CompD[kcomp];
-                        inp[i].CompD[kcomp] = nullptr; 
+                        inp[i].CompD[kcomp] = nullptr;
                     }
                     inp[i].defcomplex();
-                    inp[i].func_ptr->isreal = 0;
                 }
                 if (std::norm(c[i]*inp[i].func_ptr->data.c1[comp]) < thrs) continue;
                 if (inp[i].getNNodes() == 0 or inp[i].CompC[comp]->getSquareNorm() < thrs) continue;
@@ -775,11 +769,11 @@ template <int D> void linear_combination(CompFunction<D> &out, const std::vector
 }
 
 /** @brief out = bra^\dagger * ket
- * 
+ *
  *  @param contrib: 4-vector of boolean selecting which components contribute to the density. By default a 4-vector of true.
- * 
+ *
  *  Note that output is always real
- * 
+ *
  *
  */
 template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra,  CompFunction<D> &ket, double prec, std::vector<bool> contrib) {
@@ -795,21 +789,19 @@ template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra,  
 
     //compute the density of each component of bra individually (assumes bra and ket share similar data)
     CompFunction<D> component_density(1, bra.Ncomp());
-    component_density.func_ptr->data = bra.func_ptr->data; 
+    component_density.func_ptr->data = bra.func_ptr->data;
     // component_density.alloc(bra.Ncomp(), true);
     copy_grid(component_density, bra);
     multiply(prec, component_density, 1.0, bra, ket, -1, false, false, true);
-    
+
     //collect each component's density into a temporary density, which could be defined complex for the purpose of conversion.
     CompFunction<3> rho_tmp(1, 1); //one component CompFunction
     //define rho_tmp as same number field as input for allocation
     if (bra.isreal() and ket.isreal()) {
         rho_tmp.defreal();
-        rho_tmp.func_ptr->data.iscomplex = 0;
     }
     if (bra.iscomplex() or ket.iscomplex()) {
         rho_tmp.defcomplex();
-        rho_tmp.func_ptr->data.isreal = 0;
     }
     if (rho_tmp.isreal() and rho_tmp.iscomplex()) MSG_ABORT("INPUT IS BOTH REAL AND COMPLEX; ERROR");
     if (not (rho_tmp.isreal() or rho_tmp.iscomplex())) MSG_ABORT("INPUT IS NEITHER REAL NOR COMPLEX; ERROR");
@@ -823,7 +815,7 @@ template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra,  
                     //this loop will at most run once per call, because we change bra.isreal()==true to ==false
                     rho_tmp.CompC[0] = rho_tmp.CompD[0]->CopyTreeToComplex();
                     delete rho_tmp.CompD[0];
-                    rho_tmp.CompD[0] = nullptr; 
+                    rho_tmp.CompD[0] = nullptr;
                     rho_tmp.defcomplex();
                 }
                 rho_tmp.CompC[0]->add_inplace(component_density.func_ptr->data.c1[i], *component_density.CompC[i]);
@@ -853,12 +845,12 @@ template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra,  
 }
 
 /** @brief out = conj(inp) * inp, overload for backwards compatibility
- * 
+ *
  *  @param contrib: 4-vector of boolean selecting which components contribute to the density. By default a 4-vector of true.
- * 
+ *
  *  Note that output is always real
- * 
- * 
+ *
+ *
  */
 template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &inp, double prec, std::vector<bool> contrib) {
     make_density(out, inp, inp,  prec, contrib);
@@ -876,6 +868,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Comp
  *  Takes conjugate of inp_a if conjugate=true
  *  In case of mixed real/complex inputs, the real functions are converted into complex functions.
  */
+    //TODO: case where inp_a and inp_b have different number of components (and one is 1 component giving scalar*vector)
 template <int D> void multiply(double prec, CompFunction<D> &out, double coef, CompFunction<D> inp_a, CompFunction<D> inp_b, int maxIter, bool absPrec, bool useMaxNorms, bool conjugate) {
     if (inp_b.func_ptr->conj) MSG_ABORT("Not implemented");
     if (inp_a.func_ptr->conj) conjugate = (not conjugate);
@@ -926,20 +919,17 @@ template <int D> void multiply(double prec, CompFunction<D> &out, double coef, C
             if (inp_aisReal) {
                 //NOTE! No need to copy every component right now as we will only use the current component
                 inp_a.CompC[comp] = inp_a.CompD[comp]->CopyTreeToComplex();
-                inp_a.func_ptr->iscomplex = true; //will be reverted later
-                inp_a.func_ptr->isreal = false;
+                inp_a.defcomplex(); //will be reverted later
             }
             if (inp_bisReal) {
                 inp_b.CompC[comp] = inp_b.CompD[comp]->CopyTreeToComplex();
-                inp_b.func_ptr->iscomplex = true; //will be reverted later
-                inp_b.func_ptr->isreal = false;
+                inp_b.defcomplex(); //will be reverted later
             }
             ComplexDouble coef = 1.0;
             if (need_to_multiply) {
                 if (prec < 0.0) {
                     // Union grid
-                    out.func_ptr->iscomplex = 1;
-                    out.func_ptr->isreal = 0;
+                    out.defcomplex();
                     build_grid(*out.CompC[comp], *inp_a.CompC[comp]);
                     build_grid(*out.CompC[comp], *inp_b.CompC[comp]);
                     mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *inp_b.CompC[comp], 0, false, false, conjugate);
@@ -948,17 +938,14 @@ template <int D> void multiply(double prec, CompFunction<D> &out, double coef, C
                     if (out.CompD[comp] != nullptr) { // NB: func_ptr has alreadybeen overwritten!
                         if (out.CompD[comp]->getNNodes() > 0) {
                             out.CompC[comp] = out.CompD[comp]->CopyTreeToComplex();
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                             delete out.CompD[comp];
                             out.CompD[comp] = nullptr;
                         } else {
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                         }
                     } else {
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                     }
                     mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *inp_b.CompC[comp], maxIter, absPrec, useMaxNorms, conjugate);
                 }
@@ -971,16 +958,14 @@ template <int D> void multiply(double prec, CompFunction<D> &out, double coef, C
             delete inp_a.CompC[comp];
             inp_a.CompC[comp] = nullptr;
         }
-        inp_a.func_ptr->iscomplex = false;
-        inp_a.func_ptr->isreal = true;
+        inp_a.defreal();
     }
     if (inp_bisReal) {
         for (int comp = 0; comp < inp_a.Ncomp(); comp++) {
             delete inp_b.CompC[comp];
             inp_b.CompC[comp] = nullptr;
         }
-        inp_b.func_ptr->iscomplex = false;
-        inp_b.func_ptr->isreal = true;
+        inp_b.defreal();
     }
     mpi::share_function(out, 0, 9911, mpi::comm_share);
 }
@@ -1014,7 +999,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> &inp_a, Rep
     CompFunctionVector CompVec; // Should use vector<CompFunction>?
     CompVec.push_back(inp_a);
     CompFunctionVector CompVecOut;
-    // CompVecOut = multiply(CompVec, f, prec, nrefine, true); //why was this commented out? 
+    // CompVecOut = multiply(CompVec, f, prec, nrefine, true); //why was this commented out?
     out = CompVecOut[0];
 }
 
@@ -1023,8 +1008,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> &inp_a, Rep
  */
 template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, double> &inp_a, RepresentableFunction<D, double> &f, double prec, int nrefine, bool conjugate) {
     CompFunction<D> func_a;
-    func_a.func_ptr->isreal = 1;
-    func_a.func_ptr->iscomplex = 0;
+    func_a.defreal();
     // func_a.alloc(1);
     func_a.CompD[0] = &inp_a;
     multiply(out, func_a, f, prec, nrefine, conjugate);
@@ -1032,8 +1016,7 @@ template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, double> &in
 }
 template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, ComplexDouble> &inp_a, RepresentableFunction<D, ComplexDouble> &f, double prec, int nrefine, bool conjugate) {
     CompFunction<D> func_a(1);
-    func_a.func_ptr->isreal = 0;
-    func_a.func_ptr->iscomplex = 1;
+    func_a.defcomplex();
     func_a.CompC[0] = &inp_a;
     multiply(out, func_a, f, prec, nrefine, conjugate);
     func_a.CompC[0] = nullptr;
@@ -1043,7 +1026,7 @@ template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, ComplexDoub
  * @param out : Output compfunction
  * @param inp_a : input compfunction (e.g. a spinor)
  * @param inp_b : input FunctionTree (a scalar function)
- * @param conjugate 
+ * @param conjugate
  */
 template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, double> &inp_b, double prec, bool absPrec, bool useMaxNorms, bool conjugate){
     if (inp_a.func_ptr->conj) conjugate = (not conjugate);
@@ -1060,7 +1043,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
     }
     double coef = 1.0;
 
-    if (!out_allocated) out.alloc(inp_a.Ncomp()); 
+    if (!out_allocated) out.alloc(inp_a.Ncomp());
     for (int comp = 0; comp < inp_a.Ncomp(); comp++) {
         if (conjugate) {
             out.func_ptr->data.c1[comp] = std::conj(inp_a.func_ptr->data.c1[comp]);
@@ -1082,18 +1065,17 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
         } else {
             // inp_a is complex
             // therefore we need to create a complex copy of inp_b
-            FunctionTree<D, ComplexDouble> *pointer_to_inp_b_comp = nullptr; //might not be the 
+            FunctionTree<D, ComplexDouble> *pointer_to_inp_b_comp = nullptr; //might not be the
             pointer_to_inp_b_comp = inp_b.CopyTreeToComplex();
 
             ComplexDouble coef = 1.0;
             if (need_to_multiply) {
                 if (prec < 0.0) {
-                    // Union grid 
-                    out.func_ptr->iscomplex = 1;
-                    out.func_ptr->isreal = 0;
+                    // Union grid
+                    out.defcomplex();
                     delete out.CompD[comp];
                     // out.CompD[comp] = nullptr; //this should be added eventually but it makes the mrchem behave weirdly even if it never gets called
-                    delete out.CompC[comp]; 
+                    delete out.CompC[comp];
                     // out.CompC[comp] = new FunctionTree<D, ComplexDouble>(*defaultCompMRA<D>); //this should be added eventually but it makes the mrchem behave weirdly even if it never gets called
                     build_grid(*out.CompC[comp], *inp_a.CompC[comp]);
                     // build_grid(*out.CompC[comp], inp_b);
@@ -1103,23 +1085,20 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
                     if (out.CompD[comp] != nullptr) { // NB: func_ptr has alreadybeen overwritten!
                         if (out.CompD[comp]->getNNodes() > 0) {
                             out.CompC[comp] = out.CompD[comp]->CopyTreeToComplex();
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                             delete out.CompD[comp];
                             out.CompD[comp] = nullptr;
                         } else {
-                            out.func_ptr->iscomplex = 1;
-                            out.func_ptr->isreal = 0;
+                            out.defcomplex();
                         }
                     } else {
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                     }
                     mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *pointer_to_inp_b_comp, -1, absPrec, useMaxNorms, conjugate);
                 }
             }
             //free the temporary ComplexDouble copy of inp_b to avoid memory leaks
-            delete pointer_to_inp_b_comp; 
+            delete pointer_to_inp_b_comp;
             pointer_to_inp_b_comp = nullptr; //unnecessary but feels right
         }
     }
@@ -1159,39 +1138,34 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
         bool inp_aisReal = inp_a.isreal(); //book keeping to restore inp_a's properties at the end of the iteration
         if (inp_aisReal) {
             inp_a.CompC[comp] = inp_a.CompD[comp]->CopyTreeToComplex();
-            inp_a.func_ptr->iscomplex = true;
-            inp_a.func_ptr->isreal = false;
+            inp_a.defcomplex();
         }
         ComplexDouble coef = 1.0;
         if (need_to_multiply) {
             if (prec < 0.0) {
                 // Union grid
-                out.func_ptr->iscomplex = 1;
-                out.func_ptr->isreal = 0;
+                out.defcomplex();
                 delete out.CompD[comp];
                 // out.CompD[comp] = nullptr; //this should be added eventually but it makes the mrchem behave weirdly even if it never gets called
-                delete out.CompC[comp];  
+                delete out.CompC[comp];
                 // out.CompC[comp] = new FunctionTree<D, ComplexDouble>(*defaultCompMRA<D>);//this should be added eventually but it makes the mrchem behave weirdly even if it never gets called
                 build_grid(*out.CompC[comp], *inp_a.CompC[comp]);
                 // build_grid(*out.CompC[comp], inp_b);
                 mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], inp_b, 0, false, false, conjugate);
-            } else { // note that this assumes Ncomp=1 -- still true? 
+            } else { // note that this assumes Ncomp=1 -- still true?
                 // Adaptive grid
                 if (out.CompD[comp] != nullptr) { // NB: func_ptr has alreadybeen overwritten!
                     if (out.CompD[comp]->getNNodes() > 0) {
                         out.CompC[comp] = out.CompD[comp]->CopyTreeToComplex();
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                         delete out.CompD[comp];
                         out.CompD[comp] = nullptr;
                     } else {
-                        out.func_ptr->iscomplex = 1;
-                        out.func_ptr->isreal = 0;
+                        out.defcomplex();
                         // out.alloc(inp_a.Ncomp());
                     }
                 } else {
-                    out.func_ptr->iscomplex = 1;
-                    out.func_ptr->isreal = 0;
+                    out.defcomplex();
                 }
                 mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], inp_b, -1, absPrec, useMaxNorms, conjugate);
             }
@@ -1200,8 +1174,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
         if (inp_aisReal) {
             delete inp_a.CompC[comp];
             inp_a.CompC[comp] = nullptr;
-            inp_a.func_ptr->iscomplex = false;
-            inp_a.func_ptr->isreal = true;
+            inp_a.defreal();
         }
         // }
     }
@@ -1213,8 +1186,8 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
  *  Sum of component dots.
  *  Notice that the <bra| position is complex conjugated in the tree multiplication.
  *
- *  NOTE: if the number of components do not match, the minimum of the two is taken. 
- *  Doesn't throw an error or warning (despite making no mathematical sense), 
+ *  NOTE: if the number of components do not match, the minimum of the two is taken.
+ *  Doesn't throw an error or warning (despite making no mathematical sense),
  *  because it happens a lot when using MPI.
  */
 // template <int D> ComplexDouble dot(CompFunction<D> bra, CompFunction<D> ket) {
@@ -1265,7 +1238,7 @@ template <int D> double node_norm_dot(CompFunction<D> bra, CompFunction<D> ket) 
     return dotprodtot;
 }
 
-/* @brief Projects real f onto out 
+/* @brief Projects real f onto out
     * @param out Output CompFunction
     * @param f Input function to project
     * @param prec Precision for the projection
@@ -1274,8 +1247,7 @@ template <int D> double node_norm_dot(CompFunction<D> bra, CompFunction<D> ket) 
 void project(CompFunction<3> &out, std::function<double(const Coord<3> &r)> f, double prec, int comp) {
     //mpi shenanigans
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 1;
-    out.func_ptr->iscomplex = 0;
+    out.defreal();
     // allocating a component if compFunction is empty
     if (out.Ncomp() < 1) out.alloc(1);
     // This variable ensures that scalar function do not allocate additional components
@@ -1296,14 +1268,13 @@ void project(CompFunction<3> &out, std::function<double(const Coord<3> &r)> f, d
             // mrcpp::project<3>(prec, *out.CompD[i], fzero);
         }
     };
-    //mpi 
+    //mpi
     mpi::share_function(out, 0, 132231, mpi::comm_share);
 }
 
 void project_real(CompFunction<3> &out, std::function<double(const Coord<3> &r)> f, double prec) {
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 1;
-    out.func_ptr->iscomplex = 0;
+    out.defreal();
     if (out.Ncomp() < 1) out.alloc(1);
     for (int comp=0; comp < out.Ncomp(); comp++) if(out.CompD[comp]==nullptr) out.alloc_comp(comp, true);
     if (need_to_project) mrcpp::project<3>(prec, *out.CompD[0], f);
@@ -1311,7 +1282,7 @@ void project_real(CompFunction<3> &out, std::function<double(const Coord<3> &r)>
 }
 
 // template <int D, typename T>
-/* @brief Projects complex f onto out 
+/* @brief Projects complex f onto out
     * @param out Output CompFunction
     * @param f Input function to project
     * @param prec Precision for the projection
@@ -1319,10 +1290,9 @@ void project_real(CompFunction<3> &out, std::function<double(const Coord<3> &r)>
 */
 void project(CompFunction<3> &out, std::function<ComplexDouble(const Coord<3> &r)> f, double prec, int comp) {
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 0;
-    out.func_ptr->iscomplex = 1;
+    out.defcomplex();
 
-    if (out.Ncomp() < 1) out.alloc(1); // probably should just return an error 
+    if (out.Ncomp() < 1) out.alloc(1); // probably should just return an error
     // This variable ensures that scalar function do not allocate additional components and initialise them to zero
     bool need_to_allocate = true;
     if (out.Ncomp() < 2) {need_to_allocate = false;}
@@ -1346,8 +1316,7 @@ void project(CompFunction<3> &out, std::function<ComplexDouble(const Coord<3> &r
 
 void project_cplx(CompFunction<3> &out, std::function<ComplexDouble(const Coord<3> &r)> f, double prec) {
     bool need_to_project = not(out.isShared()) or mpi::share_master();
-    out.func_ptr->isreal = 0;
-    out.func_ptr->iscomplex = 1;
+    out.defcomplex();
     if (out.Ncomp() < 1) out.alloc(1);
     for (int comp=0; comp < out.Ncomp(); comp++) if(out.CompC[comp]==nullptr) out.alloc_comp(comp, true);
     if (need_to_project) mrcpp::project<3>(prec, *out.CompC[0], f);
@@ -1357,7 +1326,7 @@ void project_cplx(CompFunction<3> &out, std::function<ComplexDouble(const Coord<
 
 /** @brief Project a RepresentableFunction onto a real-valued CompFunction
  * @param out Output CompFunction
- * @param f Input RepresentableFunction 
+ * @param f Input RepresentableFunction
  * @param prec Precision for the projection
  * @param nComp Number of components to project onto
  */
@@ -1375,13 +1344,13 @@ template <int D> void project(CompFunction<D> &out, RepresentableFunction<D, dou
     } else { // simply freeing the component(s)
         out.alloc(out.Ncomp(), true);
     }
-    
+
     // allocating and projecting the component(s)
     if (need_to_project){
-        for(int c=0; c<nComp; c++) { // (;ºoº;) [c++] ¬-("o")   
+        for(int c=0; c<nComp; c++) { // (;ºoº;) [c++] ¬-("o")
             build_grid(*out.CompD[c], f);
             mrcpp::project<D, double>(prec, *out.CompD[c], f);
-        } 
+        }
     }
 
     //mpi
@@ -1390,7 +1359,7 @@ template <int D> void project(CompFunction<D> &out, RepresentableFunction<D, dou
 
 /** @brief Project a complex RepresentableFunction onto a complex-defined CompFunction
  * @param out Output CompFunction
- * @param f Input RepresentableFunction 
+ * @param f Input RepresentableFunction
  * @param prec Precision for the projection
  * @param nComp Number of components to project onto
  */
@@ -1408,13 +1377,13 @@ template <int D> void project(CompFunction<D> &out, RepresentableFunction<D, Com
     } else { // simply freeing the component(s)
         out.alloc(out.Ncomp(), true);
     }
-    
+
     // allocating and projecting the component(s)
     if (need_to_project){
-        for(int c=0; c<nComp; c++) { // (;ºoº;) [c++] ¬-("o")   
+        for(int c=0; c<nComp; c++) { // (;ºoº;) [c++] ¬-("o")
             build_grid(*out.CompC[c], f);
             mrcpp::project<D, ComplexDouble>(prec, *out.CompC[c], f);
-        } 
+        }
     }
 
     //mpi
@@ -1427,20 +1396,41 @@ template <int D> void project(CompFunction<D> &out, RepresentableFunction<D, Com
 // =========================CompFunctionVector==================================
 // =============================================================================
 
-CompFunctionVector::CompFunctionVector(int N)
+CompFunctionVector::CompFunctionVector(int N, int Ncomp)
         : std::vector<CompFunction<3>>(N) {
     for (int i = 0; i < N; i++) (*this)[i].func_ptr->rank = i;
     vecMRA = defaultCompMRA<3>;
+    Ncomponents = Ncomp;
 }
+
 void CompFunctionVector::distribute() {
     for (int i = 0; i < this->size(); i++) (*this)[i].func_ptr->rank = i;
 }
+
+void CompFunctionVector::setNcomp(int Ncomp) {
+    if (Ncomp > 1) {
+        Ncomponents = Ncomp;
+    } else {
+        // find out from elements
+        int maxNcomp = Ncomponents;
+        for (int i = 0; i < this->size(); i++){
+            maxNcomp = std::max((*this)[i].func_ptr->Ncomp, maxNcomp);
+        }
+        Ncomponents = maxNcomp;
+        mrcpp::mpi::allreduce_max_int(&Ncomponents, mrcpp::mpi::comm_wrk);
+    }
+}
+
+void CompFunctionVector::free(bool del) {
+    for (int i = 0; i < this->size(); i++)(*this)[i].free(del);
+}
+
 
 // CompFunction<3> CompFunctionVector::operator[](int i) const {
 //     if (i < 0 || i >= this->size()) {
 //         throw std::out_of_range("Index out of range in CompFunctionVector");
 //     }
-//     return this->at(i); 
+//     return this->at(i);
 // }
 
 // void project(CompFunctionVector &out, std::function<double(const Coord<3> &r)> f, int index double prec) {
@@ -1516,8 +1506,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
                 Phi[i].CompD[j] = nullptr;
             }
         }
-        Phi[i].func_ptr->isreal = 0;
-        Phi[i].func_ptr->iscomplex = 1;
+        Phi[i].defcomplex();
     }
     int M = Psi.size();
     for (int i = 0; i < M; i++) {
@@ -1528,8 +1517,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
                 Psi[i].CompD[j] = nullptr;
             }
         }
-        Psi[i].func_ptr->isreal = 0;
-        Psi[i].func_ptr->iscomplex = 1;
+        Psi[i].defcomplex();
     }
 
     for (int i = 0; i < N; i++) {
@@ -1540,13 +1528,11 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
     if (U.cols() < M) MSG_ABORT("Incompatible number of columns for U matrix");
 
     // Compute the number of components from a function this MPI worker owns, to avoid issues
-    int Ncomponents = 1; 
-    for (int i = 0; i < N; i++) {
-        if (!mrcpp::mpi::my_func(i)) continue;
-        Ncomponents = std::max(Ncomponents, Phi[i].Ncomp());
-    }
+    Phi.setNcomp();
+    int Ncomponents = Phi.getNcomp();
+
     // start rotating
-    for (int q = 0; q < Ncomponents; q++) {    
+    for (int q = 0; q < Ncomponents; q++) {
         // 1) make union tree without coefficients. Note that the ref tree is always real (in fact it has no coeff)
         FunctionTree<3> refTree(*Phi.vecMRA);
         mpi::allreduce_Tree_noCoeff(refTree, Phi, mpi::comm_wrk, q);
@@ -1570,8 +1556,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
 
         for (int i = 0; i < M; i++) {
             if (!mpi::my_func(i)) continue;
-            Psi[i].func_ptr->data.isreal = 0;
-            Psi[i].func_ptr->data.iscomplex = 1;
+            Psi[i].defcomplex();
         }
 
         // 3) In the serial case we store the coeff pointers in coeffVec. In the mpi case the coeff are stored in the bank
@@ -1697,7 +1682,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
                         else
                             split_serial(orbiVec[i], n) = 0;
                     } else {
-    #pragma omp critical //preventive construct to avoid race conditions, because it appears in the if statement so might as well copy it here? 
+    #pragma omp critical //preventive construct to avoid race conditions, because it appears in the if statement so might as well copy it here?
                         ix2coef[orbiVec[i]][node_ix] = max_n + 1; // should not be used
                         split_serial(orbiVec[i], n) = 0;          // do not split if parent does not need to be split
                     }
@@ -1842,7 +1827,7 @@ void rotate_cplx(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVe
  * Phi input functions, Psi output functions
  *
  */
-void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector &Psi, double prec) { 
+void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector &Psi, double prec) {
     bool iscomplex = false;
     int N = Phi.size();
     int M = Psi.size();
@@ -1868,7 +1853,7 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
                     for (int comp=0; comp<Phi[i].Ncomp();comp++){
                         Phi[i].CompC[comp] = Phi[i].CompD[comp]->CopyTreeToComplex();
                         delete Phi[i].CompD[comp];
-                        Phi[i].CompD[comp] = nullptr; 
+                        Phi[i].CompD[comp] = nullptr;
                     }
                     Phi[i].defcomplex();
                 }
@@ -1897,11 +1882,9 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
     }
 
     // Computing the number of components of spinors in an MPI safe way
-    int Ncomponents = 1;
-    for (int i = 0; i < N; i++) {
-        if (!mrcpp::mpi::my_func(i)) continue;
-        Ncomponents = std::max(Ncomponents, Phi[i].Ncomp());
-    }
+    Phi.setNcomp();
+    int Ncomponents = Phi.getNcomp();
+
     for (int q = 0; q < Ncomponents; q++) {
         // 1) make union tree without coefficients. Note that the ref tree is always real (in fact it has no coeff)
         FunctionTree<3> refTree(*Phi.vecMRA);
@@ -1920,8 +1903,7 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
         DoubleMatrix descW = descendant_wnorms<double>(Phi, q, refTree, indexVec_ref, max_n);
         for (int i = 0; i < M; i++) {
             if (!mrcpp::mpi::my_func(i)) continue;
-            Psi[i].func_ptr->data.isreal = 1;
-            Psi[i].func_ptr->data.iscomplex = 0;
+            Psi[i].defreal();
         }
         // 3) In the serial case we store the coeff pointers in coeffVec. In the mpi case the coeff are stored in the bank
 
@@ -1952,7 +1934,7 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
                     node2orbVec[ix].push_back(j);
                 }
             }
-        
+
         } else { // MPI case
             // send own nodes to bank, identifying them through the serialIx of refTree
             save_nodes(Phi, refTree, nodesPhi, -1, q);
@@ -2015,7 +1997,7 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
                     if (parindexVec_ref[n] >= 0 and split_serial(i, ix2coef_ref.at(parindexVec_ref[n])) == 0) continue; // parent node has too small wavelets
                     orbiVec.push_back(i);
                 }
-    
+
                 // 4c) rotate this node
                 DoubleMatrix Un(orbjVec.size(), orbiVec.size()); // chunk of U, with reorganized indices
                 for (int i = 0; i < orbiVec.size(); i++) {       // loop over rotated orbitals
@@ -2141,12 +2123,12 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
         if (serial) {
             // OMP parallelized, but does not scale well, because the total memory bandwidth is a bottleneck. (the main
             // operation is writing the coefficient into the tree)
-        
+
         #pragma omp parallel for schedule(static)
             for (int j = 0; j < M; j++) {
                 if (coeffpVec[j].size() == 0) continue;
                 // Psi[j].alloc(1);
-                Psi[j].alloc_comp(q, false); //possible issue (multithreading) but maybe safe since no MPI here? 
+                Psi[j].alloc_comp(q, false); //possible issue (multithreading) but maybe safe since no MPI here?
                 Psi[j].real(q).clear();
                 // descent already decided above: with prec < 0 the tree is built exactly on the nodes with stored coefficients
                 Psi[j].real(q).makeTreefromCoeff(refTree, coeffpVec[j], ix2coef[j], -1.0);
@@ -2190,7 +2172,7 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
 }
 
 void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, double prec) {
-    //create a deep_copy of the input, because the complex instance of rotate 
+    //create a deep_copy of the input, because the complex instance of rotate
     //erase the output's trees, which creates a seg fault when it is called
     //through this function.
     CompFunctionVector Psi(Phi.size());
@@ -2198,7 +2180,7 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, double prec) {
         Psi[i] = Phi[i].paramCopy(); //shallow copy
         deep_copy(Psi[i], Phi[i]); //make sure it is different
     }
-    rotate(Psi, U, Phi, prec); 
+    rotate(Psi, U, Phi, prec);
     //Note on MPI calls here for future reference (written by Claude):
     // Full-size, index-preserving copy: deep_copy is a cheap no-op on
     // non-owned (placeholder) slots, so this needs no MPI communication.
@@ -2643,10 +2625,10 @@ ComplexMatrix calc_lowdin_matrix_2c(CompFunctionVector &Phi_top, CompFunctionVec
     ComplexMatrix S_tilde_t = calc_overlap_matrix(Phi_top);
     ComplexMatrix S_tilde_b = calc_overlap_matrix(Phi_bottom);
 
-    
+
 
     ComplexMatrix S_tilde = S_tilde_t + S_tilde_b; // S = S_top + S_bottom
-    
+
     // Complex conjugate the elements of S_tilde
     for (int i = 0; i < S_tilde.rows(); i++) {
         for (int j = 0; j < S_tilde.cols(); j++) {
@@ -2682,7 +2664,6 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &BraKet) {
                 BraKet[k].CompD[comp] = nullptr;
             }
             BraKet[k].defcomplex();
-            BraKet[k].func_ptr->data.isreal = false;
         }
     }
     // DoubleMatrix Sreal = Stot.real();
@@ -2706,22 +2687,20 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &BraKet) {
     refTree.makeCoeffVector(coeffVec_ref, indexVec_ref, parindexVec_ref, scalefac, max_ix, refTree);
     int max_n = indexVec_ref.size();
 
-    
+
     bool serial = mrcpp::mpi::wrk_size == 1; // flag for serial/MPI switch
-    
+
     // Computing the number of components of the owned elements
-    int Ncomponents = 1;
-    for (int i = 0; i < N; i++) {
-        if (!mrcpp::mpi::my_func(i)) continue;
-        Ncomponents = std::max(Ncomponents, BraKet[i].Ncomp());
-    }
+    BraKet.setNcomp();
+    int Ncomponents = BraKet.getNcomp();
+
     for (int l = 0; l < Ncomponents; l++) {
         // only used for serial case:
         std::vector<std::vector<ComplexDouble *>> coeffVec(N);
         std::map<int, std::vector<int>> node2orbVec; // for each node index, gives a vector with the indices of the orbitals using this node
         std::vector<std::map<int, int>> orb2node(N); // for a given orbital and a given node, gives the node index in
                                                     // the orbital given the node index in the reference tree
-                                                    
+
         mrcpp::BankAccount nodesBraKet;
         ComplexMatrix S = ComplexMatrix::Zero(N, N); // Overlap matrix for this specific component, to be accumulated into Stot
         // In the serial case we store the coeff pointers in coeffVec. In the mpi case the coeff are stored in the bank
@@ -2752,7 +2731,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &BraKet) {
     #pragma omp parallel if (serial)
         {
             ComplexMatrix S_omp = ComplexMatrix::Zero(N, N); // copy for each thread
-        
+
     #pragma omp for schedule(dynamic)
             for (int n = 0; n < max_n; n++) {
                 if (n % mrcpp::mpi::wrk_size != mrcpp::mpi::wrk_rank) continue;
@@ -2777,7 +2756,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &BraKet) {
                     // for (int j : node2orbVec[node_ix]) { // loop over indices of the orbitals using this node
                     ComplexMatrix coeffBlock(csize, it->second.size());
                     for (int j : it->second) { // loop over indices of the orbitals using this node
-                        int orb_node_ix = orb2node[j].at(node_ix); 
+                        int orb_node_ix = orb2node[j].at(node_ix);
                         for (int k = 0; k < csize; k++) coeffBlock(k, orbVec.size()) = coeffVec[j][orb_node_ix][k + shift];
                         orbVec.push_back(j);
                     }
@@ -2882,15 +2861,13 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &BraKet) {
     refTree.makeCoeffVector(coeffVec_ref, indexVec_ref, parindexVec_ref, scalefac, max_ix, refTree);
     int max_n = indexVec_ref.size();
 
-    
+
     bool serial = mrcpp::mpi::wrk_size == 1; // flag for serial/MPI switch
-    
+
     // Computing the number of components of the owned elements
-    int Ncomponents = 1;
-    for (int i = 0; i < N; i++) {
-        if (!mrcpp::mpi::my_func(i)) continue;
-        Ncomponents = std::max(Ncomponents, BraKet[i].Ncomp());
-    }
+    BraKet.setNcomp();
+    int Ncomponents = BraKet.getNcomp();
+
     for (int l = 0; l < Ncomponents; l++) {
         // only used for serial case:
         std::vector<std::vector<double *>> coeffVec(N);
@@ -2900,7 +2877,7 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &BraKet) {
         mrcpp::BankAccount nodesBraKet;
 
         ComplexMatrix S = ComplexMatrix::Zero(N, N);
-        
+
         // In the serial case we store the coeff pointers in coeffVec. In the mpi case the coeff are stored in the bank
         if (serial) {
             // 2) make list of all coefficients, and their reference indices
@@ -3033,8 +3010,8 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
     bool ketisreal = false;
     for (int i = 0; i < Bra.size(); i++) if(Bra[i].isreal()) braisreal=true;
     for (int i = 0; i < Ket.size(); i++) if(Ket[i].isreal()) ketisreal=true;
-    // copy real trees into complex ones, because it is much simpler than keeping tabs on 
-    // which element of bra and ket is real 
+    // copy real trees into complex ones, because it is much simpler than keeping tabs on
+    // which element of bra and ket is real
     if (braisreal) {
         for (int i = 0; i < Bra.size(); i++) {
             if (!mrcpp::mpi::my_func(i)) continue;
@@ -3044,8 +3021,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
                     delete Bra[i].CompD[comp];
                     Bra[i].CompD[comp] = nullptr;
                 }
-                Bra[i].func_ptr->iscomplex = 1;
-                Bra[i].func_ptr->isreal = 0; //just in case, to avoid defining the function as both real and complex, even though its real components are not empty
+                Bra[i].defcomplex();
             }
         }
     }
@@ -3058,8 +3034,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
                     delete Ket[i].CompD[comp];
                     Ket[i].CompD[comp] = nullptr;
                 }
-                Ket[i].func_ptr->iscomplex = 1;
-                Ket[i].func_ptr->isreal = 0; //just in case, to avoid defining the function as both real and complex, even though its real components are not empty
+                Ket[i].defcomplex();
             }
         }
     }
@@ -3104,13 +3079,11 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
     max_ix++;
 
     bool serial = mrcpp::mpi::wrk_size == 1; // flag for serial/MPI switch
-    
+
     // Computing the number of components of the owned elements
-    int Ncomponents = 1;
-    for (int i = 0; i < N; i++) {
-        if (!mrcpp::mpi::my_func(Bra[i])) continue;
-        Ncomponents = std::max(Ncomponents, Bra[i].Ncomp()); //We assume Bra/Ket have the same number of components. It would anyway be problematic otherwise
-    }
+    Bra.setNcomp();
+    int Ncomponents = Bra.getNcomp(); //We assume Bra/Ket have the same number of components. It would anyway be problematic otherwise
+
     for (int l = 0; l < Ncomponents; l++) {
         // only used for serial case:
         std::vector<std::vector<ComplexDouble *>> coeffVecBra(N);
@@ -3132,7 +3105,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
             // could OMP parallelize, but is fast anyway
             std::vector<int> parindexVec; // serialIx of the parent nodes
             std::vector<int> indexVec;    // serialIx of the nodes
-            for (int j = 0; j < N; j++) { 
+            for (int j = 0; j < N; j++) {
                 // make vector with all coef pointers and their indices in the union grid
                 Bra[j].complex(l).makeCoeffVector(coeffVecBra[j], indexVec, parindexVec, scalefac, max_ix, refTree);
                 // make a map that gives j from indexVec
@@ -3178,16 +3151,16 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
                 int csize;
                 std::vector<int> orbVecBra; // identifies which Bra orbitals use this node
                 std::vector<int> orbVecKet; // identifies which Ket orbitals use this node
-                 
+
                 int node_ix = indexVec_ref[n];      // SerialIx for this node in the reference tree
                 std::map<int, std::vector<int>>::const_iterator itbra;
                 std::map<int, std::vector<int>>::const_iterator itket;
-                if (serial){ 
-                    itbra = node2orbVecBra.find(node_ix); 
-                    if (itbra == node2orbVecBra.end() || itbra->second.empty()) continue; 
-                    itket = node2orbVecKet.find(node_ix); 
-                    if (itket == node2orbVecKet.end() || itket->second.empty()) continue; 
-                } 
+                if (serial){
+                    itbra = node2orbVecBra.find(node_ix);
+                    if (itbra == node2orbVecBra.end() || itbra->second.empty()) continue;
+                    itket = node2orbVecKet.find(node_ix);
+                    if (itket == node2orbVecKet.end() || itket->second.empty()) continue;
+                }
                 if (parindexVec_ref[n] < 0)
                     csize = sizecoeff;
                 else
@@ -3196,17 +3169,17 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
                     int shift = sizecoeff - sizecoeffW; // to copy only wavelet part
                     if (node2orbVecBra.count(node_ix) == 0) continue;
                     if (node2orbVecKet.count(node_ix) == 0) continue;
-                    ComplexMatrix coeffBlockBra(csize, itbra->second.size()); 
-                    ComplexMatrix coeffBlockKet(csize, itket->second.size()); 
+                    ComplexMatrix coeffBlockBra(csize, itbra->second.size());
+                    ComplexMatrix coeffBlockKet(csize, itket->second.size());
                     if (parindexVec_ref[n] < 0) shift = 0;
 
-                    for (int j : itbra->second) { 
-                        int orb_node_ix = orb2nodeBra[j].at(node_ix); 
+                    for (int j : itbra->second) {
+                        int orb_node_ix = orb2nodeBra[j].at(node_ix);
                         for (int k = 0; k < csize; k++) coeffBlockBra(k, orbVecBra.size()) = coeffVecBra[j][orb_node_ix][k + shift];
                         orbVecBra.push_back(j);
                     }
-                    for (int j : itket->second) { 
-                        int orb_node_ix = orb2nodeKet[j].at(node_ix); 
+                    for (int j : itket->second) {
+                        int orb_node_ix = orb2nodeKet[j].at(node_ix);
                         for (int k = 0; k < csize; k++) coeffBlockKet(k, orbVecKet.size()) = coeffVecKet[j][orb_node_ix][k + shift];
                         orbVecKet.push_back(j);
                     }
@@ -3297,7 +3270,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
         Stot += S;
     }
 
-    //THIS IS SEGMENTATION FAULT HELL! If for some reason one element, or worse, one component, 
+    //THIS IS SEGMENTATION FAULT HELL! If for some reason one element, or worse, one component,
     // of bra/ket is real but not the rest we simply nuke it for no reason
     // restore input
     // if (braisreal) {
@@ -3326,7 +3299,7 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &Bra, CompFunctionVect
 /** @brief Compute the overlap matrix S_ij = <bra_i|ket_j>
  *
  */
-ComplexMatrix calc_overlap_matrix(CompFunctionVector &Bra, CompFunctionVector &Ket) { 
+ComplexMatrix calc_overlap_matrix(CompFunctionVector &Bra, CompFunctionVector &Ket) {
     int N = Bra.size();
     int M = Ket.size();
 
@@ -3368,19 +3341,17 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &Bra, CompFunctionVector &K
     refTree.makeCoeffVector(coeffVec_ref, indexVec_ref, parindexVec_ref, scalefac, max_ix, refTree);
     int max_n = indexVec_ref.size();
     max_ix++;
-    
+
     bool serial = mrcpp::mpi::wrk_size == 1; // flag for serial/MPI switch
 
     // Computing the number of components of the owned elements
-    int Ncomponents = 1;
-    for (int i = 0; i < N; i++) {
-        if (!mrcpp::mpi::my_func(Bra[i])) continue;
-        Ncomponents = std::max(Ncomponents, Bra[i].Ncomp()); //we assume Bra and Ket to have the same number of component. It would be a problem if they didn't anyway.
-    }
+    Bra.setNcomp();
+    int Ncomponents = Bra.getNcomp();//we assume Bra and Ket to have the same number of component. It would be a problem if they didn't anyway.
+
     // In the serial case we store the coeff pointers in coeffVec. In the mpi case the coeff are stored in the bank
     for (int l = 0; l < Ncomponents; l++) {
         // only used for serial case:
-        std::vector<std::vector<double *>> coeffVecBra(N); //diabolus ex pointera 
+        std::vector<std::vector<double *>> coeffVecBra(N); //diabolus ex pointera
         std::map<int, std::vector<int>> node2orbVecBra; // for each node index, gives a vector with the indices of the orbitals using this node
         std::vector<std::map<int, int>> orb2nodeBra(N); // for a given orbital and a given node, gives the node index in
                                                         // the orbital given the node index in the reference tree
@@ -3444,14 +3415,14 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &Bra, CompFunctionVector &K
                 std::vector<int> orbVecBra; // identifies which Bra orbitals use this node
                 std::vector<int> orbVecKet; // identifies which Ket orbitals use this node
                 int node_ix = indexVec_ref[n];      // SerialIx for this node in the reference tree
-                std::map<int, std::vector<int>>::const_iterator itbra; 
-                std::map<int, std::vector<int>>::const_iterator itket; 
+                std::map<int, std::vector<int>>::const_iterator itbra;
+                std::map<int, std::vector<int>>::const_iterator itket;
                 if (serial){
                     itbra = node2orbVecBra.find(node_ix);
                     if (itbra == node2orbVecBra.end() || itbra->second.empty()) continue;
                     itket = node2orbVecKet.find(node_ix);
                     if (itket == node2orbVecKet.end() || itket->second.empty()) continue;
-                } 
+                }
                 if (parindexVec_ref[n] < 0)
                     csize = sizecoeff;
                 else
@@ -3463,12 +3434,12 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &Bra, CompFunctionVector &K
                     DoubleMatrix coeffBlockBra(csize, itbra->second.size());
                     DoubleMatrix coeffBlockKet(csize, itket->second.size());
                     if (parindexVec_ref[n] < 0) shift = 0;
-                    for (int j : itbra->second) { 
+                    for (int j : itbra->second) {
                         int orb_node_ix = orb2nodeBra[j].at(node_ix);
                         for (int k = 0; k < csize; k++) coeffBlockBra(k, orbVecBra.size()) = coeffVecBra[j][orb_node_ix][k + shift];
                         orbVecBra.push_back(j);
                     }
-                    for (int j : itket->second) { 
+                    for (int j : itket->second) {
                         int orb_node_ix = orb2nodeKet[j].at(node_ix);
                         for (int k = 0; k < csize; k++) coeffBlockKet(k, orbVecKet.size()) = coeffVecKet[j][orb_node_ix][k + shift];
                         orbVecKet.push_back(j);
@@ -3514,13 +3485,13 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &Bra, CompFunctionVector &K
             if (serial) {
     #pragma omp critical
                 for (int i = 0; i < N; i++) {
-                    for (int j = 0; j < M; j++) { 
-                        S(i, j) += S_omp(i, j); 
+                    for (int j = 0; j < M; j++) {
+                        S(i, j) += S_omp(i, j);
                     }
                 }
             }
         }
-        
+
 
         // 4) collect results from all MPI. Linearity: result is sum of all node contributions
 
@@ -3540,8 +3511,8 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &Bra, CompFunctionVector &K
         mrcpp::mpi::allreduce_vector(FacBra, mrcpp::mpi::comm_wrk);
         mrcpp::mpi::allreduce_vector(FacKet, mrcpp::mpi::comm_wrk);
         for (int i = 0; i < N; i++) {
-            for (int j = 0; j < M; j++) { 
-                S(i, j) *= std::conj(FacBra[i]) * FacKet[j]; 
+            for (int j = 0; j < M; j++) {
+                S(i, j) *= std::conj(FacBra[i]) * FacKet[j];
             }
         }
         Stot += S; // accumulate contribution from this component
@@ -3595,7 +3566,7 @@ template <int D> void orthogonalize(double prec, CompFunction<D> &Bra, CompFunct
 // /** @brief In-place element-wise addition of two CompFunctionVectors
 //  * output[i] = out[i] + c[i]*inp[i]
 //  *  @param out: receiving CompFunctionVector, will hold the result, but should not start out empty!
-//  *  @param c: vector of coefficients 
+//  *  @param c: vector of coefficients
 //  *  @param inp: CompFunctionVector to be added
 //  */
 // void add(CompFunctionVector &out, ComplexVector c, CompFunctionVector &inp){

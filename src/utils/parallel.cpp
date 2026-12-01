@@ -301,6 +301,13 @@ void free_foreign(CompFunctionVector &Phi) {
     }
 }
 
+/** @brief Find max across all ranks and replace with the max for all */
+void allreduce_max_int(int *val, MPI_Comm comm) {
+#ifdef MRCPP_HAS_MPI
+    MPI_Allreduce(MPI_IN_PLACE, val, 1, MPI_INT, MPI_MAX, comm);
+#endif
+}
+
 /** @brief Add up each entry of the vector with contributions from all MPI ranks */
 void allreduce_vector(IntVector &vec, MPI_Comm comm) {
 #ifdef MRCPP_HAS_MPI
@@ -532,10 +539,10 @@ template <typename T> void allreduce_Tree_noCoeff(mrcpp::FunctionTree<3, T> &tre
 }
 
 /** @brief make union tree without coeff and send to all
- * AI description of this function's goal:  
+ * AI description of this function's goal:
  * Its job is to build a union grid — a FunctionTree topology with no coefficients — that covers every grid point that exists in any orbital in the input vector Phi. In MPI mode it does this in three steps: each rank contributes the
  * nodes it owns, rank 0 collects them all (reduce), then broadcasts the merged result back to everyone.
- * 
+ *
  * @param comp: component index to generate the grid from
  */
 template <typename T> void allreduce_Tree_noCoeff(mrcpp::FunctionTree<3, T> &tree, vector<CompFunction<3>> &Phi, MPI_Comm comm, int comp) {
