@@ -406,7 +406,9 @@ void recv_function(CompFunction<3> &func, int src, int tag, MPI_Comm comm) {
         // final Ncomp from construction (metadata only), while CompD/CompC stay null until
         // real data is actually received for the first time.
         bool has_tree = func.isreal() ? (func.CompD[i] != nullptr) : (func.CompC[i] != nullptr);
-        if (!has_tree) func.alloc(i + 1);
+        // alloc_comp(i), not alloc(i + 1): alloc(n) deletes and re-creates components 0..n-1, which wiped the
+        // components already received in this loop (component 0 of every 2c spinor moved to a new owner)
+        if (!has_tree) func.alloc_comp(i);
         if (func.isreal())
             mrcpp::recv_tree(*func.CompD[i], src, tag, comm, func.Nchunks()[i]);
         else
