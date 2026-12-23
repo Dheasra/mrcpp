@@ -32,6 +32,7 @@
 #include "treebuilders/multiply.h"
 #include "treebuilders/project.h"
 #include "trees/FunctionNode.h"
+#include <algorithm>
 #include <fstream>
 
 #include <any>
@@ -2841,7 +2842,6 @@ ComplexMatrix calc_overlap_matrix_cplx(CompFunctionVector &BraKet) {
 
         mrcpp::mpi::allreduce_vector(Fac, mrcpp::mpi::comm_wrk);
         for (int i = 0; i < N; i++) {
-            if (!mrcpp::mpi::my_func(BraKet[i])) continue;
             for (int j = 0; j < N; j++) { S(i, j) *= std::conj(Fac[i]) * Fac[j]; }
         }
         //Collecting the l^th component's contribution to the overlap matrix
@@ -3020,7 +3020,6 @@ ComplexMatrix calc_overlap_matrix(CompFunctionVector &BraKet) {
         }
         mrcpp::mpi::allreduce_vector(Fac, mrcpp::mpi::comm_wrk);
         for (int i = 0; i < N; i++) {
-            if (!mrcpp::mpi::my_func(i)) continue;
             for (int j = 0; j < N; j++) { S(i, j) *= std::conj(Fac[i]) * Fac[j]; }
         }
         Stot += S;
