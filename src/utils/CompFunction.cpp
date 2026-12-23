@@ -1880,6 +1880,8 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
             Phi[i].func_ptr->data.c1[q] = {1.0,0.0};
         }
     }
+    // The output trees are overwritten below and include all prefactors
+    for (auto &psi : Psi) std::fill_n(psi.func_ptr->data.c1, 4, ComplexDouble(1.0, 0.0));
 
     //Handling complex case
     for (int i=0; i < N; i++) {
