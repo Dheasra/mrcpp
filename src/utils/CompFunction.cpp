@@ -1857,8 +1857,6 @@ void rotate(CompFunctionVector &Phi, const ComplexMatrix &U, CompFunctionVector 
     if (U.cols() < M) MSG_ABORT("Incompatible number of columns for U matrix");
 
     // Rescaling the trees with their prefactors c1 (which might make them complex, hence why we do it here)
-    // we first syncronize all the number of components
-    // we assume that at least one orbital is owned by this MPI (TODO: allreduce)
 
     for (int i=0; i < N; i++){
         if (!mrcpp::mpi::my_func(i)) continue;
