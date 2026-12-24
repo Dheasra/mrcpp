@@ -1044,9 +1044,10 @@ template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, ComplexDoub
  * @param out : Output compfunction
  * @param inp_a : input compfunction (e.g. a spinor)
  * @param inp_b : input FunctionTree (a scalar function)
- * @param conjugate 
+ * @param conjugate
+ * @param maxIter : maximum number of refinement levels beyond the grid of out, -1 for no limit
  */
-template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, double> &inp_b, double prec, bool absPrec, bool useMaxNorms, bool conjugate){
+template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, double> &inp_b, double prec, bool absPrec, bool useMaxNorms, bool conjugate, int maxIter) {
     if (inp_a.func_ptr->conj) conjugate = (not conjugate);
     bool need_to_multiply = not(out.isShared()) or mpi::share_master();
     bool out_allocated = true;
@@ -1077,7 +1078,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
                     mrcpp::multiply(prec, *out.CompD[comp], coef, *inp_a.CompD[comp], inp_b, 0, false, false, conjugate); //NOTE: maybe maxIter should be -1 instead of 0?
                 } else {
                     // Adaptive grid
-                    mrcpp::multiply(prec, *out.CompD[comp], coef, *inp_a.CompD[comp], inp_b, -1, absPrec, useMaxNorms, conjugate);
+                    mrcpp::multiply(prec, *out.CompD[comp], coef, *inp_a.CompD[comp], inp_b, maxIter, absPrec, useMaxNorms, conjugate);
                 }
             }
         } else {
@@ -1116,7 +1117,7 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
                         out.func_ptr->iscomplex = 1;
                         out.func_ptr->isreal = 0;
                     }
-                    mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *pointer_to_inp_b_comp, -1, absPrec, useMaxNorms, conjugate);
+                    mrcpp::multiply(prec, *out.CompC[comp], coef, *inp_a.CompC[comp], *pointer_to_inp_b_comp, maxIter, absPrec, useMaxNorms, conjugate);
                 }
             }
             //free the temporary ComplexDouble copy of inp_b to avoid memory leaks
@@ -1126,7 +1127,6 @@ template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, Func
     }
     mpi::share_function(out, 0, 9911, mpi::comm_share);
 }
-
 
 /*
 * @brief Component-wise multiplication from the right with a complex function tree.
@@ -3622,7 +3622,8 @@ template void multiply(CompFunction<3> &out, FunctionTree<3, double> &inp_a, Rep
 template void multiply(CompFunction<3> &out, FunctionTree<3, ComplexDouble> &inp_a, RepresentableFunction<3, ComplexDouble> &f, double prec, int nrefine = 0, bool conjugate);
 template void multiply(CompFunction<3> &out, CompFunction<3> &inp_a, RepresentableFunction<3, double> &f, double prec, int nrefine = 0, bool conjugate);
 template void multiply(CompFunction<3> &out, CompFunction<3> &inp_a, RepresentableFunction<3, ComplexDouble> &f, double prec, int nrefine = 0, bool conjugate);
-template  void multiply(CompFunction<3> &out, CompFunction<3> inp_a, FunctionTree<3, double> &inp_b, double prec, bool absPrec = false, bool useMaxNorm = false, bool conjugate = false);
+template void
+multiply(CompFunction<3> &out, CompFunction<3> inp_a, FunctionTree<3, double> &inp_b, double prec, bool absPrec = false, bool useMaxNorm = false, bool conjugate = false, int maxIter = -1);
 template  void multiply(CompFunction<3> &out, CompFunction<3> inp_a, FunctionTree<3, ComplexDouble> &inp_b, double prec, bool absPrec = false, bool useMaxNorm = false, bool conjugate = false);
 template void CopyToComplex(CompFunction<3> &out, const CompFunction<3> &inp);
 template void deep_copy(CompFunction<3> *out, const CompFunction<3> &inp);

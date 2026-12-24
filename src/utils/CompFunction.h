@@ -243,7 +243,8 @@ template <int D> void multiply(CompFunction<D> &out, FunctionTree<D, ComplexDoub
 template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &bra, CompFunction<D> &ket, double prec, std::vector<bool> contrib = std::vector<bool>(4, true)); 
 template <int D> void make_density(CompFunction<D> &out, CompFunction<D> &inp, double prec, std::vector<bool> contrib = std::vector<bool>(4, true)); 
 //multiplication rules for Potentials on spinors or other exclusively single component functions with CompFunctions
-template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, double> &inp_b, double prec, bool absPrec = false, bool useMaxNorms = false, bool conjugate = false);
+template <int D>
+void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, double> &inp_b, double prec, bool absPrec = false, bool useMaxNorms = false, bool conjugate = false, int maxIter = -1);
 template <int D> void multiply(CompFunction<D> &out, CompFunction<D> inp_a, FunctionTree<D, ComplexDouble> &inp_b, double prec, bool absPrec = false, bool useMaxNorms = false, bool conjugate = false);
 template <int D> ComplexDouble dot(const CompFunction<D> &bra,const CompFunction<D> &ket);
 template <int D> double node_norm_dot(CompFunction<D> bra, CompFunction<D> ket);
